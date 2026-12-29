@@ -6,9 +6,12 @@ You add a company to a Google Sheet. The application notices the new row, opens 
 
 ## Try it
 
-1. Open the shared Google Sheet and add a company name and website in the next empty row.
-2. Leave Status empty or choose Pending. The status changes to Processing, then Completed or Failed.
-3. Read the verdict, reasoning and evidence links in the same row.
+**Live application:** https://company-intelligence-agent-4nif.onrender.com ([API documentation](https://company-intelligence-agent-4nif.onrender.com/docs))
+
+1. Open the live application first, so that the service is awake. The first load can take about a minute.
+2. Open the shared Google Sheet (its link is in the project submission) and add a company name and website in the next empty row.
+3. Leave Status empty or choose Pending. The status changes to Processing, then Completed or Failed. Allow up to 3 minutes for the row to be noticed and about 4 minutes for the research.
+4. Read the verdict, reasoning and evidence links in the same row.
 
 The service checks the sheet every 3 minutes while it is awake. The free hosting plan puts it to sleep after 15 minutes without visitors. A GitHub Actions schedule wakes it, and opening the live address does the same at once (allow about a minute for the first response).
 

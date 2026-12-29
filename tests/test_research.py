@@ -4,6 +4,7 @@ import threading
 import httpx
 import pytest
 
+from app.config import Settings
 from app.research import browser_agent, external_sources, website_research
 from app.research.browser_agent import BlockedByWebsite, BrowserAgent, BrowserError
 from app.research.data_extractor import detect_technologies, extract_page_signals
@@ -125,13 +126,45 @@ def test_long_waits_requested_by_a_source_are_respected():
     assert len(asked) == 1
 
 
-@pytest.mark.parametrize(("contact", "expected"), [
-    ("", "(research bot)"), ("https://example.org/bot", "(research bot; https://example.org/bot)")])
-def test_client_identifies_itself(monkeypatch, contact, expected):
-    seen = []
-    monkeypatch.setattr(external_sources, "SOURCES", {"x": lambda c, *_a: seen.append(c.headers["User-Agent"]) or []})
+def agents_sent(monkeypatch, contact, handler=lambda _request: httpx.Response(200, json={})):
+    """Run every real source against a fake network and return the User-Agent each host received."""
+    sent = {}
+
+    def record(request):
+        sent[request.url.host] = request.headers["User-Agent"]
+        return handler(request)
+
+    real = httpx.Client
+    monkeypatch.setattr(external_sources.httpx, "Client",
+                        lambda **options: real(transport=httpx.MockTransport(record), **options))
     external_sources.research_external("Acme", "https://acme.com/", contact=contact)
-    assert expected in seen[0]
+    return sent
+
+
+def test_contact_is_sent_to_wikimedia_only(monkeypatch):
+    sent = agents_sent(monkeypatch, "https://example.org/bot")
+    assert set(sent) == {"news.google.com", "www.wikidata.org", "dns.google", "hn.algolia.com"}
+    assert [host for host, agent in sent.items() if "example.org" in agent] == ["www.wikidata.org"]
+    assert "(research bot; https://example.org/bot)" in sent["www.wikidata.org"]
+
+
+@pytest.mark.parametrize(("target", "shared"), [
+    ("en.wikipedia.org", True), ("wikidata.org.example.net", False), ("notwikidata.org", False)])
+def test_contact_follows_redirects_only_within_wikimedia(monkeypatch, target, shared):
+    def handler(request):
+        if request.url.host == "www.wikidata.org":
+            return httpx.Response(302, headers={"Location": f"https://{target}/"})
+        return httpx.Response(200, json={})
+
+    sent = agents_sent(monkeypatch, "https://example.org/bot", handler)
+    assert "example.org" in sent["www.wikidata.org"]
+    assert ("example.org" in sent[target]) is shared
+
+
+def test_no_contact_is_sent_by_default(monkeypatch):
+    assert Settings(_env_file=None).contact_url == ""
+    sent = agents_sent(monkeypatch, "")
+    assert len(sent) == 4 and all("(research bot) " in agent for agent in sent.values())
 
 
 def test_one_failing_source_does_not_stop_the_others(monkeypatch):

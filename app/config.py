@@ -22,7 +22,7 @@ class Settings(BaseSettings):
 
     run_api_token: str = ""
 
-    # A public page about this deployment. Sent to external sources so that their operators can reach you.
+    # A public page about this deployment. Sent only to Wikidata and Wikipedia, which ask bots for it.
     contact_url: str = ""
 
     scheduler_enabled: bool = True

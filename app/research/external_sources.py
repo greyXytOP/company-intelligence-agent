@@ -19,6 +19,7 @@ from app.utils.urls import registered_domain, site_key
 log = get_logger(__name__)
 
 MAX_WAIT_SECONDS = 30
+_WIKIMEDIA = {"wikidata.org", "wikipedia.org"}
 
 _LEGAL = re.compile(r"[,.]?\s+(inc|llc|ltd|limited|corp|corporation|gmbh|plc|pvt|private|co|sa|ag|bv|nv)\.?$", re.I)
 _MAIL_PROVIDERS = {"google.com": "Google Workspace", "googlemail.com": "Google Workspace",
@@ -220,10 +221,14 @@ SOURCES: dict[str, Callable[[httpx.Client, str, str], list[Signal]]] = {
 def research_external(name: str, website: str, on_progress=lambda _text: None, contact: str = "") -> ResearchResult:
     """Query every source. One failing source never stops the others."""
     result = ResearchResult()
-    # Wikimedia may block bots that do not say how to contact the operator.
-    about = f"research bot; {contact}" if contact else "research bot"
-    headers = {"User-Agent": f"{USER_AGENT_TOKEN}/1.0 ({about}) httpx/{httpx.__version__}"}
-    with httpx.Client(timeout=20, headers=headers, follow_redirects=True) as client:
+
+    def identify(request: httpx.Request) -> None:
+        """Runs for every request and redirect, so that only Wikimedia, which asks for a contact, receives it."""
+        share = contact and registered_domain(request.url.host) in _WIKIMEDIA
+        about = f"research bot; {contact}" if share else "research bot"
+        request.headers["User-Agent"] = f"{USER_AGENT_TOKEN}/1.0 ({about}) httpx/{httpx.__version__}"
+
+    with httpx.Client(timeout=20, event_hooks={"request": [identify]}, follow_redirects=True) as client:
         for label, source in SOURCES.items():
             on_progress(f"Checking {label}")
             try:

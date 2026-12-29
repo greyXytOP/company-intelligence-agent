@@ -2,7 +2,8 @@ name: Scheduled research
 
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    # Hourly, because free hosting hours are limited. The application itself checks more often while awake.
+    - cron: "7 * * * *"
   workflow_dispatch:
 
 permissions:

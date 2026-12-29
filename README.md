@@ -164,9 +164,9 @@ Create a Blueprint from this repository. Render reads `render.yaml` and asks for
 | Workflow | Purpose |
 |-|-|
 | `ci.yml` | Lint, tests on PostgreSQL with a real browser, Docker build and a run with 512 MB of memory |
-| `scheduler.yml` | Every 15 minutes: triggers the deployed backend, waits for the run and fails visibly when it fails |
+| `scheduler.yml` | Every hour: triggers the deployed backend, waits for the run and fails visibly when it fails |
 
-Add two repository secrets for the scheduler: `APP_URL` and `RUN_API_TOKEN`. GitHub may start scheduled jobs late when it is busy.
+Add two repository secrets for the scheduler: `APP_URL` and `RUN_API_TOKEN`. GitHub may start scheduled jobs late when it is busy. The schedule is hourly because a shorter one would keep the service awake all month and use up the free hours of the hosting plan. On a paid plan, shorten it in `scheduler.yml`.
 
 ## Tests
 

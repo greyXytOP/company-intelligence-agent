@@ -18,6 +18,8 @@ from app.utils.urls import registered_domain, site_key
 
 log = get_logger(__name__)
 
+MAX_WAIT_SECONDS = 30
+
 _LEGAL = re.compile(r"[,.]?\s+(inc|llc|ltd|limited|corp|corporation|gmbh|plc|pvt|private|co|sa|ag|bv|nv)\.?$", re.I)
 _MAIL_PROVIDERS = {"google.com": "Google Workspace", "googlemail.com": "Google Workspace",
                    "outlook.com": "Microsoft 365", "pphosted.com": "Proofpoint", "mimecast.com": "Mimecast",
@@ -45,7 +47,11 @@ def _get(client: httpx.Client, url: str, **params) -> httpx.Response:
         except httpx.TransportError as exc:
             raise RetryableError(f"{type(exc).__name__} for {url}") from exc
         if response.status_code == 429 or response.status_code >= 500:
-            raise RetryableError(f"HTTP {response.status_code} from {url}")
+            wait = response.headers.get("retry-after", "")
+            seconds = int(wait) if wait.isdigit() else None
+            if seconds and seconds > MAX_WAIT_SECONDS:
+                response.raise_for_status()  # Asking again sooner than requested would be impolite.
+            raise RetryableError(f"HTTP {response.status_code} from {url}", seconds)
         response.raise_for_status()
         if "too-busy" in response.text[:200]:
             raise RetryableError(f"{url} is too busy")
@@ -214,8 +220,9 @@ SOURCES: dict[str, Callable[[httpx.Client, str, str], list[Signal]]] = {
 def research_external(name: str, website: str, on_progress=lambda _text: None, contact: str = "") -> ResearchResult:
     """Query every source. One failing source never stops the others."""
     result = ResearchResult()
-    # Wikimedia refuses cloud servers that do not say how to contact the operator.
-    headers = {"User-Agent": f"{USER_AGENT_TOKEN}/1.0 ({contact or 'automated research bot'}) httpx"}
+    # Wikimedia may block bots that do not say how to contact the operator.
+    about = f"research bot; {contact}" if contact else "research bot"
+    headers = {"User-Agent": f"{USER_AGENT_TOKEN}/1.0 ({about}) httpx/{httpx.__version__}"}
     with httpx.Client(timeout=20, headers=headers, follow_redirects=True) as client:
         for label, source in SOURCES.items():
             on_progress(f"Checking {label}")

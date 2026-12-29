@@ -113,6 +113,27 @@ def test_dns_technology():
     assert found[0].content.endswith("Google Workspace, HubSpot")
 
 
+def test_long_waits_requested_by_a_source_are_respected():
+    asked = []
+
+    def handler(request):
+        asked.append(request)
+        return httpx.Response(429, headers={"Retry-After": "600"})
+
+    with pytest.raises(httpx.HTTPStatusError):
+        directory(client_for(handler), "Acme", "https://acme.com/")
+    assert len(asked) == 1
+
+
+@pytest.mark.parametrize(("contact", "expected"), [
+    ("", "(research bot)"), ("https://example.org/bot", "(research bot; https://example.org/bot)")])
+def test_client_identifies_itself(monkeypatch, contact, expected):
+    seen = []
+    monkeypatch.setattr(external_sources, "SOURCES", {"x": lambda c, *_a: seen.append(c.headers["User-Agent"]) or []})
+    external_sources.research_external("Acme", "https://acme.com/", contact=contact)
+    assert expected in seen[0]
+
+
 def test_one_failing_source_does_not_stop_the_others(monkeypatch):
     def broken(*_args):
         raise httpx.ConnectError("down")

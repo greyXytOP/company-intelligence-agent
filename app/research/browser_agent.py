@@ -4,8 +4,10 @@ One browser is started per company and one page is open at a time, which keeps m
 enough for small hosting plans.
 """
 
+import ctypes
 import ipaddress
 import re
+import sys
 
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page, Route, sync_playwright
@@ -47,11 +49,22 @@ class BlockedByWebsite(BrowserError):
     """The website refused automated access. This is respected and never worked around."""
 
 
+def _release_dead_console() -> None:
+    """Let the browser start on Windows after the terminal that started this server was closed.
+
+    A program that inherits a console which no longer exists fails with error 0xC0000142. Once the dead
+    console is released, Windows gives the browser driver a new hidden one.
+    """
+    if sys.platform == "win32" and not ctypes.windll.kernel32.GetConsoleCP():
+        ctypes.windll.kernel32.FreeConsole()
+
+
 class BrowserAgent:
     def __init__(self, timeout_seconds: int = 45):
         self.timeout_ms = timeout_seconds * 1000
 
     def __enter__(self) -> "BrowserAgent":
+        _release_dead_console()
         self._playwright = sync_playwright().start()
         try:
             self._launch()

@@ -129,7 +129,7 @@ You need Python 3.12, a PostgreSQL database, a Google service account and a Gemi
 1. **Google Sheets.** In Google Cloud, create a project, enable the Google Sheets API, create a service account and download a JSON key. Create a spreadsheet with a tab named `Companies` and the headers `Company Name`, `Website`, `Industry`, `Location`, `Status`. Share it with the service account email as Editor. Result columns are added automatically.
 2. **Gemini.** Create an API key in Google AI Studio.
 3. **PostgreSQL.** In Supabase, create a project and copy the Session pooler connection string. Tables are created on first start.
-4. **Configuration.** Copy `.env.example` to `.env` and fill in the values.
+4. **Configuration.** Copy `.env.example` to `.env` and fill in the values. Then run `python -m scripts.check_setup` to test every connection and `python -m scripts.setup_sheet samples` to format the sheet and add sample companies.
 
 ```bash
 python -m venv .venv
@@ -156,7 +156,7 @@ docker run -p 8000:8000 -v "$(pwd)/.env:/srv/.env:ro" company-intelligence-agent
 
 ### Deploy to Render
 
-Create a Blueprint from this repository. Render reads `render.yaml` and asks for the secret values. Any other host that runs Docker images works too.
+Create a Blueprint from this repository. Render reads `render.yaml` and asks for the secret values. `python -m scripts.export_env` writes them to `deploy.env`, ready to paste. Any other host that runs Docker images works too.
 
 ### GitHub Actions
 

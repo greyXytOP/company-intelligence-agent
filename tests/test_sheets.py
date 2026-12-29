@@ -67,9 +67,12 @@ def test_write_refuses_input_columns_and_removed_rows():
         sheet.write(row, {"Status": "Completed"})
 
 
-def test_credentials_formats():
+def test_credentials_formats(tmp_path):
     raw = '{"type": "service_account"}'
     assert parse_credentials(raw) == parse_credentials(base64.b64encode(raw.encode()).decode())
-    for bad in ("", "%%%"):
+    key_file = tmp_path / "key.json"
+    key_file.write_text(raw)
+    assert parse_credentials(str(key_file)) == parse_credentials(raw)
+    for bad in ("", "%%%", "missing.json"):
         with pytest.raises(SheetError):
             parse_credentials(bad)

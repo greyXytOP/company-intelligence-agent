@@ -8,6 +8,7 @@ import base64
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 import gspread
 from google.auth.exceptions import TransportError
@@ -47,16 +48,20 @@ class SheetRow:
 
 
 def parse_credentials(value: str) -> dict:
-    """Accept the service account key as raw JSON or as base64 encoded JSON."""
+    """Accept the service account key as a path to the JSON file, as raw JSON or as base64 encoded JSON."""
     value = value.strip()
     if not value:
         raise SheetError("GOOGLE_SERVICE_ACCOUNT_JSON is not set")
     try:
-        if not value.startswith("{"):
+        if value.endswith(".json"):
+            value = Path(value).read_text("utf-8")
+        elif not value.startswith("{"):
             value = base64.b64decode(value).decode()
         return json.loads(value)
     except ValueError as exc:
         raise SheetError("GOOGLE_SERVICE_ACCOUNT_JSON is neither JSON nor base64 encoded JSON") from exc
+    except OSError as exc:
+        raise SheetError(f"The service account key file cannot be read: {value}") from exc
 
 
 def _temporary(exc: Exception) -> bool:

@@ -126,6 +126,29 @@ curl -X POST -H "Authorization: Bearer $RUN_API_TOKEN" https://YOUR_APP/run
 
 A row becomes Completed only after its verdict is committed to the database.
 
+## Why these choices
+
+| Choice | Why I picked it | What it costs |
+|-|-|-|
+| Python and FastAPI | One language covers the browser, the AI calls and the API. FastAPI also generates the interactive documentation | Research is slow, so it has to run in the background instead of inside a request |
+| Playwright | Many company sites build their pages with JavaScript, which a plain HTTP call does not see | A browser needs a lot of memory, so companies are researched one at a time |
+| PostgreSQL on Supabase | Companies, evidence, verdicts and runs are related, so a relational database fits. The data is kept apart from the app and survives a restart or redeploy | One more service to depend on |
+| Gemini | It has a free tier and can return JSON that follows a fixed schema | Free models can be slow or rate limited, so the app retries and then tries another model |
+| Google service account | The app signs in as itself, and only sheets shared with it can be opened | The sheet has to be shared with it once |
+| Docker on Render | The browser and its system libraries are packaged with the app, and the free plan gives a public address | The free plan sleeps after 15 minutes without visitors |
+| Two schedulers | The internal one notices new rows within minutes. GitHub Actions wakes the app when it is asleep | GitHub may start late, so a row can wait an hour or more if nobody opens the app |
+
+The most important decision was not to trust the AI with the final answer. It scores five criteria and cites evidence. The code then checks the citations, calculates the fit score and limits the confidence.
+
+## What I would change next
+
+1. **Keep the service awake.** On a paid plan, new rows would never wait for the app to wake up.
+2. **Research several companies at once.** A job queue with separate workers would handle long lists faster.
+3. **Measure the verdicts.** I would label a set of companies by hand, compare them with the AI and adjust the weights. The current weights are my judgment.
+4. **Clean the evidence further.** In a test run, the app collected a placeholder email address, and the AI reported a conflict that was not a real one.
+5. **Match news more strictly.** News is matched by company name, so a common name can bring in unrelated articles.
+6. **Add database migrations.** Tables are created on first start, but later changes to them would have to be made by hand.
+
 ## Setup
 
 You need Python 3.12, a PostgreSQL database, a Google service account and a Gemini API key. All of them have free tiers.

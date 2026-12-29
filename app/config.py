@@ -18,9 +18,12 @@ class Settings(BaseSettings):
     # Tried in order. A later model is used when an earlier one stays rate limited or unavailable.
     gemini_models: str = "gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite"
     ai_timeout_seconds: float = 120
-    ai_attempts_per_model: int = 3
+    ai_attempts_per_model: int = 2
 
     run_api_token: str = ""
+
+    # A public page about this deployment. Sent to external sources so that their operators can reach you.
+    contact_url: str = ""
 
     scheduler_enabled: bool = True
     scheduler_interval_minutes: int = 3

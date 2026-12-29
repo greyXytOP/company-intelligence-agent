@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from app.ai.qualification import AIError
 from app.database.models import utcnow
+from app.pipeline import orchestrator
 from app.research.types import ResearchIssue, ResearchResult
 from tests.conftest import FakeModel, FakeSheet, answer, signals
 
@@ -162,6 +163,38 @@ def test_unreachable_website_with_only_news_is_retried(make_pipeline):
     sheet = FakeSheet(ACME)
     assert make_pipeline(sheet, researcher=researcher).run_now().failed == 1
     assert sheet.cells[2]["Error Details"] == "Timed out. Will retry automatically."
+
+
+def test_external_sources_are_accepted_only_on_the_last_attempt(make_pipeline):
+    def researcher(*_args):
+        return ResearchResult(signals=signals(), issues=[ResearchIssue("WebsiteUnavailable", "Timed out", "x")])
+
+    sheet = FakeSheet(ACME)
+    pipeline = make_pipeline(sheet, researcher=researcher, max_attempts=2)
+    assert pipeline.run_now().failed == 1
+    assert pipeline.run_now().succeeded == 1
+    assert "external sources only" in sheet.cells[2]["Error Details"]
+
+
+def test_browser_start_is_retried(settings, monkeypatch):
+    starts = []
+
+    class Flaky:
+        def __init__(self, _timeout):
+            starts.append(1)
+
+        def __enter__(self):
+            if len(starts) == 1:
+                raise RuntimeError("Connection closed while reading from the driver")
+
+        def __exit__(self, *_exc):
+            pass
+
+    monkeypatch.setattr(orchestrator, "BrowserAgent", Flaky)
+    monkeypatch.setattr(orchestrator, "research_website", lambda *_a, **_k: ResearchResult(website_reached=True))
+    monkeypatch.setattr(orchestrator, "research_external", lambda *_a, **_k: ResearchResult())
+    result = orchestrator.research_company("Acme", "https://acme.com/", settings, lambda _text: None)
+    assert result.website_reached and len(starts) == 2
 
 
 def test_run_limit(make_pipeline):

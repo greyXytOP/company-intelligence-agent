@@ -1,6 +1,7 @@
 """Sends evidence to the Gemini API and turns the answer into a validated verdict."""
 
 import re
+import time
 from collections.abc import Sequence
 from typing import Protocol
 
@@ -18,6 +19,7 @@ from app.utils.text import truncate
 log = get_logger(__name__)
 
 API_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
+MODEL_REST_SECONDS = 900
 MAX_EVIDENCE_CHARS = 48_000
 MIN_EVIDENCE_CHARS = 400
 DESCRIPTIVE = {"company_overview", "products_services", "company_profile", "business_model", "target_customers"}
@@ -42,12 +44,16 @@ class GeminiClient:
         self._key, self._models, self._attempts = api_key, models, attempts
         self._client = httpx.Client(timeout=timeout, transport=transport)
         self._retry_options = {"sleep": sleep} if sleep else {}
+        self._resting: dict[str, float] = {}
 
     def generate(self, system: str, prompt: str) -> tuple[str, str]:
         if not self._key:
             raise AIError("GEMINI_API_KEY is not set")
         reasons = []
-        for model in self._models:
+        # A model that just failed is tried last for a while, so that every company does not wait for it again.
+        now = time.monotonic()
+        order = sorted(self._models, key=lambda m: self._resting.get(m, 0) > now)
+        for model in order:
             try:
                 answer = with_retry(lambda m=model: self._call(m, system, prompt), attempts=self._attempts,
                                     base_delay=5, max_delay=65, label=f"Gemini {model}", **self._retry_options)
@@ -55,6 +61,7 @@ class GeminiClient:
             except (RetryableError, ModelUnavailable) as exc:
                 log.warning("Model %s is unavailable: %s", model, exc)
                 reasons.append(f"{model}: {exc}")
+                self._resting[model] = time.monotonic() + MODEL_REST_SECONDS
         raise AIError("No Gemini model was available. " + " | ".join(reasons))
 
     def _call(self, model: str, system: str, prompt: str) -> str:

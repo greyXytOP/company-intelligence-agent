@@ -116,9 +116,12 @@ def test_gemini_moves_to_the_next_model():
             return httpx.Response(429, json={"error": {"message": "Quota exceeded: requests per day"}})
         return reply("ok")
 
-    waits = []
-    assert gemini(handler, waits).generate("s", "p") == ("ok", "second")
+    waits, asked = [], []
+    client = gemini(lambda r: asked.append(json.loads(r.content)["model"]) or handler(r), waits)
+    assert client.generate("s", "p") == ("ok", "second")
     assert waits == []
+    client.generate("s", "p")
+    assert asked == ["first", "second", "second"]
 
 
 def test_gemini_reports_a_bad_key():

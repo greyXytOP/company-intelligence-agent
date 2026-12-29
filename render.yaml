@@ -15,3 +15,5 @@ services:
         sync: false
       - key: RUN_API_TOKEN
         sync: false
+      - key: CONTACT_URL
+        sync: false

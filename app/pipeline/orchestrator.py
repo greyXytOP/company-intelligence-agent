@@ -18,6 +18,7 @@ from app.research.external_sources import research_external
 from app.research.types import ResearchIssue, ResearchResult
 from app.research.website_research import research_website
 from app.utils.logger import get_logger
+from app.utils.retry import with_retry
 from app.utils.text import plain_style, truncate
 from app.utils.urls import InvalidWebsite, host_of, is_public_host, normalize_website, site_key
 
@@ -44,15 +45,19 @@ class WorkItem:
 def research_company(name: str, website: str, settings: Settings, on_progress: Progress) -> ResearchResult:
     """Collect evidence with the browser first, then from external sources."""
     deadline = time.monotonic() + settings.company_budget_seconds
-    try:
+
+    def browse() -> ResearchResult:
         with BrowserAgent(settings.page_timeout_seconds) as browser:
             on_progress("Opening the website in a browser")
-            result = research_website(browser, website, max_pages=settings.max_pages_per_site,
-                                      deadline=deadline, on_progress=on_progress)
-    except Exception as exc:  # A browser crash must not lose the external research.
+            return research_website(browser, website, max_pages=settings.max_pages_per_site,
+                                    deadline=deadline, on_progress=on_progress)
+
+    try:
+        result = with_retry(browse, attempts=2, base_delay=2, retry_on=(Exception,), label="browser start")
+    except Exception as exc:  # A browser failure must not lose the external research.
         log.exception("Browser research failed for %s", website)
         result = ResearchResult(issues=[ResearchIssue("BrowserFailed", f"{type(exc).__name__}: {exc}", website)])
-    external = research_external(name, website, on_progress)
+    external = research_external(name, website, on_progress, contact=settings.contact_url)
     result.signals += external.signals
     result.issues += external.issues
     return result
@@ -232,8 +237,11 @@ class Pipeline:
         for issue in result.issues:
             self._log_error(issue.error_type, issue.message, company_id=company.id, run_id=run_id,
                             context=issue.context)
-        # News alone is matched by name, so without the website it may be about someone else.
-        if not result.website_reached and not result.website_blocked and evidence_gap(result.signals):
+        # An unreachable website may be back soon, so external sources alone are only accepted on the last
+        # attempt, and only when they describe the company. News alone may be about someone else.
+        last_attempt = company.attempts + 1 >= self.settings.max_attempts
+        unreachable = not result.website_reached and not result.website_blocked
+        if unreachable and (not last_attempt or evidence_gap(result.signals)):
             raise ResearchFailed(result.issues[0].message if result.issues else "No source could be reached")
         self.repo.save_signals(company.id, run_id, result.signals)
         if result.website_reached:

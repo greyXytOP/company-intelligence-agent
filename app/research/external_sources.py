@@ -47,6 +47,8 @@ def _get(client: httpx.Client, url: str, **params) -> httpx.Response:
         if response.status_code == 429 or response.status_code >= 500:
             raise RetryableError(f"HTTP {response.status_code} from {url}")
         response.raise_for_status()
+        if "too-busy" in response.text[:200]:
+            raise RetryableError(f"{url} is too busy")
         return response
 
     return with_retry(call, attempts=3, base_delay=1.5, label="external source")
@@ -209,10 +211,11 @@ SOURCES: dict[str, Callable[[httpx.Client, str, str], list[Signal]]] = {
 }
 
 
-def research_external(name: str, website: str, on_progress=lambda _text: None) -> ResearchResult:
+def research_external(name: str, website: str, on_progress=lambda _text: None, contact: str = "") -> ResearchResult:
     """Query every source. One failing source never stops the others."""
     result = ResearchResult()
-    headers = {"User-Agent": f"{USER_AGENT_TOKEN}/1.0 (automated research client)"}
+    # Wikimedia refuses cloud servers that do not say how to contact the operator.
+    headers = {"User-Agent": f"{USER_AGENT_TOKEN}/1.0 ({contact or 'automated research bot'}) httpx"}
     with httpx.Client(timeout=20, headers=headers, follow_redirects=True) as client:
         for label, source in SOURCES.items():
             on_progress(f"Checking {label}")

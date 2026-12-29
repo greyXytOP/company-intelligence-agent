@@ -110,6 +110,7 @@ curl -X POST -H "Authorization: Bearer $RUN_API_TOKEN" https://YOUR_APP/run
 | Situation | Behaviour |
 |-|-|
 | Website down or timing out | Logged, retried up to 3 times with growing delays, other companies continue |
+| Website still down on the last attempt | External sources are used if they describe the company, and the row says so |
 | Website blocks automation | Respected. External sources are used and the row says so |
 | Invalid or missing website | Row marked Failed with the reason. Checked again as soon as the input is edited |
 | AI rate limit | Waits as long as the API asks, then moves to the next model in the list |

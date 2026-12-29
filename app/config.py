@@ -16,8 +16,8 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     # Tried in order. A later model is used when an earlier one stays rate limited or unavailable.
-    gemini_models: str = "gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite"
-    ai_timeout_seconds: float = 120
+    gemini_models: str = "gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.8-flash"
+    ai_timeout_seconds: float = 75
     ai_attempts_per_model: int = 2
 
     run_api_token: str = ""

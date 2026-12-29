@@ -39,6 +39,10 @@ class BrowserError(Exception):
     """The page could not be loaded."""
 
 
+class BrowserCrashed(BrowserError):
+    """The page or the browser ran out of resources."""
+
+
 class BlockedByWebsite(BrowserError):
     """The website refused automated access. This is respected and never worked around."""
 
@@ -79,24 +83,38 @@ class BrowserAgent:
 
     @staticmethod
     def _filter_request(route: Route) -> None:
+        """Block private addresses, and content that costs memory but is never read, such as embedded frames."""
         request = route.request
-        if request.resource_type in _SKIPPED_RESOURCES or not is_public_host(host_of(request.url)):
+        embedded = request.is_navigation_request() and request.frame.parent_frame is not None
+        if embedded or request.resource_type in _SKIPPED_RESOURCES or not is_public_host(host_of(request.url)):
             route.abort()
         else:
             route.continue_()
 
     def visit(self, url: str, kind: str = "page") -> PageCapture:
         """Open a page, wait for it to render, scroll it and return the visible content."""
-        if not self._browser.is_connected():
-            log.warning("The browser crashed, starting a new one")
+        try:
+            return self._visit(url, kind)
+        except BrowserCrashed as exc:
+            log.warning("%s on %s, trying again with a new browser", exc, url)
+            self._close_browser()
             self._launch()
-        page = self._context.new_page()
+            return self._visit(url, kind)
+
+    def _visit(self, url: str, kind: str) -> PageCapture:
+        try:
+            page = self._context.new_page()
+        except PlaywrightError as exc:
+            raise BrowserCrashed("The browser stopped working") from exc
         try:
             return self._capture(page, url, kind)
         except PlaywrightTimeout as exc:
             raise BrowserError(f"Timed out after {self.timeout_ms // 1000}s") from exc
         except PlaywrightError as exc:
-            raise BrowserError(exc.message.splitlines()[0]) from exc
+            reason = exc.message.splitlines()[0]
+            if "crashed" in reason or "has been closed" in reason:
+                raise BrowserCrashed(reason) from exc
+            raise BrowserError(reason) from exc
         finally:
             try:
                 page.close()

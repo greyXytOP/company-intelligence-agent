@@ -177,6 +177,21 @@ def test_browser_research_end_to_end(site, allow_local):
     assert not any("/private" in s.source_url for s in result.signals)
 
 
+def test_crashed_page_is_retried_in_a_new_browser(site, allow_local, monkeypatch):
+    original, attempts = BrowserAgent._capture, []
+
+    def crash_once(self, page, url, kind):
+        attempts.append(self._browser)
+        if len(attempts) == 1:
+            raise browser_agent.PlaywrightError("Page.evaluate: Page crashed")
+        return original(self, page, url, kind)
+
+    monkeypatch.setattr(BrowserAgent, "_capture", crash_once)
+    with BrowserAgent(15) as browser:
+        assert browser.visit(site + "/careers").title == "Jobs"
+    assert attempts[0] is not attempts[1]
+
+
 def test_browser_refuses_private_addresses(site):
     with BrowserAgent(10) as browser:
         with pytest.raises(BrowserError):

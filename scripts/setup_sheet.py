@@ -56,6 +56,7 @@ def main() -> int:
     grid = {"sheetId": sheet.id}
     body = grid | {"startRowIndex": 1}
     status, verdict = HEADERS.index("Status"), HEADERS.index("Qualification")
+    evidence = HEADERS.index("Evidence URLs")
     requests = [
         {"updateSheetProperties": {"properties": grid | {"gridProperties": {
             "frozenRowCount": 1, "frozenColumnCount": 1}},
@@ -66,6 +67,10 @@ def main() -> int:
         {"repeatCell": {"range": body, "cell": {"userEnteredFormat": {
             "wrapStrategy": "WRAP", "verticalAlignment": "TOP"}},
             "fields": "userEnteredFormat(wrapStrategy,verticalAlignment)"}},
+        # Long links would make every row very tall if they were wrapped.
+        {"repeatCell": {
+            "range": body | {"startColumnIndex": evidence, "endColumnIndex": evidence + 1},
+            "cell": {"userEnteredFormat": {"wrapStrategy": "CLIP"}}, "fields": "userEnteredFormat.wrapStrategy"}},
         {"setDataValidation": {
             "range": body | {"startColumnIndex": status, "endColumnIndex": status + 1},
             "rule": {"condition": {"type": "ONE_OF_LIST", "values": [{"userEnteredValue": s} for s in STATUSES]},
@@ -86,6 +91,8 @@ def main() -> int:
                 "booleanRule": {"condition": {"type": "TEXT_EQ", "values": [{"userEnteredValue": text}]},
                                 "format": {"backgroundColor": colour(rgb)}}}}}
             for text, rgb in COLOURS.items()]
+    requests.append({"autoResizeDimensions": {"dimensions": {
+        "sheetId": sheet.id, "dimension": "ROWS", "startIndex": 1, "endIndex": sheet.row_count}}})
     book.batch_update({"requests": requests})
 
     if "samples" in sys.argv[1:] and len(sheet.get_all_values()) == 1:

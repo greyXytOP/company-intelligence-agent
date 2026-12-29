@@ -9,7 +9,10 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /srv
 
 COPY requirements.txt .
-RUN pip install -r requirements.txt \
+# The Node runtime inside Playwright needs libatomic1, which the slim image does not include.
+RUN apt-get update \
+    && apt-get install -y libatomic1 \
+    && pip install -r requirements.txt \
     && playwright install-deps chromium \
     && playwright install chromium-headless-shell \
     && rm -rf /var/lib/apt/lists/*

@@ -1,0 +1,9 @@
+.git
+.github
+.venv
+.env
+secrets
+tests
+docs
+**/__pycache__
+*.db

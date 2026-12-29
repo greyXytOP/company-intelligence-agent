@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Company Intelligence Agent</title>
+<style>
+body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 1100px; padding: 24px; color: #1c2430; background: #f7f8fa; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+h2 { font-size: 16px; margin: 28px 0 8px; }
+p { margin: 0; color: #55606e; }
+a { color: #1457b8; }
+.box { background: #fff; border: 1px solid #dde2e8; border-radius: 6px; padding: 14px 16px; overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 7px 14px 7px 0; border-bottom: 1px solid #edf0f3; vertical-align: top; }
+th { font-weight: 600; color: #55606e; white-space: nowrap; }
+</style>
+</head>
+<body>
+<h1>Company Intelligence Agent</h1>
+<p>Companies come from Google Sheets and results go back there. This page only shows progress.
+<a href="/docs">API documentation</a></p>
+<h2>Current status</h2>
+<div class="box" id="status">Loading</div>
+<h2>Companies</h2>
+<div class="box"><table id="companies"></table></div>
+<h2>Recent runs</h2>
+<div class="box"><table id="runs"></table></div>
+<script>
+const get = async path => {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(path + " returned " + response.status);
+  return response.json();
+};
+const time = value => value ? new Date(value).toLocaleString() : "";
+const fill = (id, headings, rows) => {
+  const table = document.getElementById(id);
+  table.replaceChildren();
+  const add = (cells, tag) => {
+    const line = table.insertRow();
+    for (const value of cells) {
+      const cell = document.createElement(tag);
+      cell.append(value instanceof Node ? value : String(value ?? ""));
+      line.append(cell);
+    }
+  };
+  add(headings, "th");
+  rows.forEach(row => add(row, "td"));
+  if (!rows.length) add(["Nothing yet"], "td");
+};
+const link = (href, text) => Object.assign(document.createElement("a"), { href, textContent: text });
+const refresh = async () => {
+  const status = document.getElementById("status");
+  try {
+    const [now, companies, runs] = await Promise.all([get("/status"), get("/companies"), get("/runs?limit=10")]);
+    status.textContent = now.running
+      ? "Run " + now.latest_run.id + " is active. " + now.latest_run.stage
+      : "Idle. Next sheet check: " + (time(now.next_sheet_check) || "not scheduled");
+    fill("companies", ["Company", "Status", "Qualification", "Confidence", "Fit score", "Last researched"],
+      companies.map(c => [link("/companies/" + c.id, c.name), c.status, c.qualification,
+        c.confidence_score === null ? "" : c.confidence_score + "%", c.fit_score, time(c.last_researched_at)]));
+    fill("runs", ["Run", "Trigger", "Status", "Started", "Processed", "Succeeded", "Failed", "Reused"],
+      runs.map(r => [link("/runs/" + r.id, r.id), r.trigger, r.status, time(r.started_at), r.companies_processed,
+        r.succeeded, r.failed, r.reused]));
+  } catch (error) {
+    status.textContent = "Could not load the status: " + error.message;
+  }
+};
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

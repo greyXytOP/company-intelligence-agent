@@ -1,6 +1,7 @@
 """Application entry point: python -m app.main"""
 
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
 import uvicorn
 from fastapi import FastAPI, Request
@@ -38,13 +39,13 @@ def create_app(settings: Settings | None = None, pipeline_factory=build_pipeline
         with_retry(db.create_tables, attempts=5, retry_on=(SQLAlchemyError,), label="database setup")
         app.state.settings, app.state.db, app.state.repo = settings, db, Repository(db)
         app.state.pipeline = pipeline_factory(settings, app.state.repo)
-        app.state.poller = None
+        app.state.poller = SheetPoller(app.state.pipeline)
+        app.state.poller.start()
         if settings.scheduler_enabled:
-            app.state.poller = SheetPoller(app.state.pipeline, settings.scheduler_interval_minutes)
-            app.state.poller.start()
+            saved = app.state.repo.get_setting("schedule") or {"interval_minutes": settings.scheduler_interval_minutes}
+            app.state.poller.set_interval(saved["interval_minutes"], first_check=timedelta(seconds=10))
         yield
-        if app.state.poller:
-            app.state.poller.stop()
+        app.state.poller.stop()
         db.engine.dispose()
 
     app = FastAPI(title="Company Intelligence Agent", version="1.0.0", lifespan=lifespan,

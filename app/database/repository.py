@@ -6,7 +6,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import aliased
 
 from app.database.connection import Database
-from app.database.models import AIVerdict, Company, ErrorLog, PipelineRun, ResearchSignal, utcnow
+from app.database.models import AIVerdict, AppSetting, Company, ErrorLog, PipelineRun, ResearchSignal, utcnow
 from app.research.types import Signal
 
 
@@ -142,6 +142,17 @@ class Repository:
         with self.db.session() as s:
             return list(s.scalars(select(AIVerdict).where(AIVerdict.company_id == company_id)
                                   .order_by(AIVerdict.id.desc()).limit(limit)))
+
+    # Settings
+
+    def get_setting(self, key: str) -> dict | None:
+        with self.db.session() as s:
+            setting = s.get(AppSetting, key)
+            return setting.value if setting else None
+
+    def save_setting(self, key: str, value: dict) -> None:
+        with self.db.session() as s:
+            s.merge(AppSetting(key=key, value=value))
 
     # Errors
 

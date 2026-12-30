@@ -94,9 +94,10 @@ To change the target profile, edit `app/ai/criteria.py`.
 
 | Endpoint | Method | Purpose |
 |-|-|-|
-| `/` | GET | Small monitoring page |
+| `/` | GET | Small monitoring page that can start a run and set the schedule. Both need the token, except when `HOST` is `127.0.0.1` |
 | `/health` | GET | Application, database and configuration status |
 | `/run` | POST | Start a run. Needs the token |
+| `/schedule` | PUT | Change how often the sheet is checked, from 1 to 1440 minutes, or `null` for never. Needs the token |
 | `/status` | GET | Current run, its stage and the next scheduled check |
 | `/companies` | GET | Researched companies. Filters: `qualification`, `status`, `limit`, `offset` |
 | `/companies/{id}` | GET | Verdict, evidence, earlier verdicts and errors |
@@ -168,11 +169,15 @@ python -m app.main
 
 On Windows the second line is `.venv\Scripts\activate`. The application runs at http://localhost:8000.
 
+Set `HOST=127.0.0.1` to accept connections from your own computer only. Runs and schedule changes then need no token. Never set it on a public deployment.
+
 To see the research step alone, without any credentials:
 
 ```bash
 python -m scripts.research_once "Example" example.com
 ```
+
+A schedule saved on the monitoring page is kept in the database and takes priority over `SCHEDULER_INTERVAL_MINUTES`. A copy started with `SCHEDULER_ENABLED=false` begins with checks off and never saves a schedule, so it cannot change the one of a deployment that shares its database.
 
 ### Docker
 

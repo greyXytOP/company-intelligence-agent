@@ -102,6 +102,15 @@ class AIVerdict(Base):
     company: Mapped[Company] = relationship(back_populates="verdicts")
 
 
+class AppSetting(Base):
+    """A setting changed while the application runs. It takes priority over the environment."""
+
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String(50), primary_key=True)
+    value: Mapped[dict] = mapped_column(JSON)
+
+
 class ErrorLog(Base):
     __tablename__ = "error_logs"
 

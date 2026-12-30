@@ -14,14 +14,42 @@ a { color: #1457b8; }
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: 7px 14px 7px 0; border-bottom: 1px solid #edf0f3; vertical-align: top; }
 th { font-weight: 600; color: #55606e; white-space: nowrap; }
+form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+input, button { font: inherit; padding: 6px 12px; border: 1px solid #b9c1cb; border-radius: 6px; }
+button { background: #1457b8; border-color: #1457b8; color: #fff; cursor: pointer; }
+button.plain { background: #fff; border-color: #b9c1cb; color: #1c2430; }
+#schedule-minutes { width: 5em; }
+#schedule-now { margin-top: 10px; }
+button:disabled { opacity: .6; cursor: default; }
 </style>
 </head>
 <body>
 <h1>Company Intelligence Agent</h1>
-<p>Companies come from Google Sheets and results go back there. This page only shows progress.
+<p>Companies come from Google Sheets and results go back there. This page shows progress, starts runs and sets the schedule.
 <a href="/docs">API documentation</a></p>
 <h2>Current status</h2>
 <div class="box" id="status">Loading</div>
+<h2>Start a run</h2>
+<div class="box">
+<form id="run-form">
+<label id="run-token-label" for="run-token">Run token</label>
+<input id="run-token" type="password" autocomplete="current-password" required>
+<button id="run-button">Run now</button>
+<span id="run-result" role="status"></span>
+</form>
+</div>
+<h2>Schedule</h2>
+<div class="box">
+<form id="schedule-form">
+<label for="schedule-minutes">Check the sheet every</label>
+<input id="schedule-minutes" type="number" min="1" max="1440" value="3" required>
+<span>minutes</span>
+<button>Save schedule</button>
+<button id="schedule-off" type="button" class="plain">Turn off</button>
+<span id="schedule-result" role="status"></span>
+</form>
+<p id="schedule-now"></p>
+</div>
 <h2>Companies</h2>
 <div class="box"><table id="companies"></table></div>
 <h2>Recent runs</h2>
@@ -53,6 +81,13 @@ const refresh = async () => {
   const status = document.getElementById("status");
   try {
     const [now, companies, runs] = await Promise.all([get("/status"), get("/companies"), get("/runs?limit=10")]);
+    const token = document.getElementById("run-token");
+    token.required = now.run_token_required;
+    token.hidden = document.getElementById("run-token-label").hidden = !now.run_token_required;
+    const minutes = now.sheet_check_minutes;
+    document.getElementById("schedule-now").textContent = (minutes
+      ? "The sheet is checked every " + (minutes === 1 ? "minute" : minutes + " minutes") + "."
+      : "Automatic checks are off.") + " This works while the app is awake. The GitHub schedule is separate.";
     status.textContent = now.running
       ? "Run " + now.latest_run.id + " is active. " + now.latest_run.stage
       : "Idle. Next sheet check: " + (time(now.next_sheet_check) || "not scheduled");
@@ -66,6 +101,45 @@ const refresh = async () => {
     status.textContent = "Could not load the status: " + error.message;
   }
 };
+const send = async (method, path, body) => {
+  const headers = { "X-Api-Key": document.getElementById("run-token").value.trim(), "Content-Type": "application/json" };
+  const response = await fetch(path, { method, headers, body: body && JSON.stringify(body) });
+  const answer = await response.json().catch(() => ({}));
+  if (response.ok) return answer;
+  throw new Error(typeof answer.detail === "string" ? answer.detail : path + " returned " + response.status);
+};
+const act = async (form, resultId, failure, action) => {
+  const buttons = form.querySelectorAll("button");
+  const result = document.getElementById(resultId);
+  buttons.forEach(button => button.disabled = true);
+  result.textContent = "Working";
+  try {
+    result.textContent = await action();
+    refresh();
+  } catch (error) {
+    result.textContent = failure + ": " + error.message;
+  } finally {
+    buttons.forEach(button => button.disabled = false);
+  }
+};
+const runForm = document.getElementById("run-form");
+runForm.addEventListener("submit", event => {
+  event.preventDefault();
+  act(runForm, "run-result", "Could not start a run", async () => {
+    const run = await send("POST", "/run");
+    return "Run " + run.run_id + (run.status === "started" ? " started." : " is already active.");
+  });
+});
+const scheduleForm = document.getElementById("schedule-form");
+const setSchedule = minutes => act(scheduleForm, "schedule-result", "Could not change the schedule", async () => {
+  await send("PUT", "/schedule", { interval_minutes: minutes });
+  return "Saved.";
+});
+scheduleForm.addEventListener("submit", event => {
+  event.preventDefault();
+  setSchedule(document.getElementById("schedule-minutes").valueAsNumber);
+});
+document.getElementById("schedule-off").addEventListener("click", () => setSchedule(null));
 refresh();
 setInterval(refresh, 5000);
 </script>

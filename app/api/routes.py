@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field
 
 from app.database.models import AIVerdict, Company, ErrorLog, PipelineRun, ResearchSignal
 
@@ -14,9 +15,16 @@ MONITOR_PAGE = Path(__file__).parent.parent / "web" / "monitor.html"
 Limit = Annotated[int, Query(ge=1, le=200)]
 
 
+class Schedule(BaseModel):
+    interval_minutes: Annotated[int, Field(ge=1, le=1440)] | None  # None turns the checks off
+
+
 def require_token(request: Request, authorization: Annotated[str, Header()] = "",
                   x_api_key: Annotated[str, Header()] = "") -> None:
-    expected = request.app.state.settings.run_api_token
+    settings = request.app.state.settings
+    if not settings.run_token_required:
+        return
+    expected = settings.run_api_token
     if not expected:
         raise HTTPException(503, "RUN_API_TOKEN is not configured, manual runs are disabled")
     supplied = authorization.removeprefix("Bearer ").strip() or x_api_key
@@ -77,7 +85,20 @@ def status(request: Request) -> dict:
     poller = request.app.state.poller
     return {"running": bool(runs) and runs[0].status == "Running",
             "latest_run": _run(runs[0]) if runs else None,
-            "next_sheet_check": poller.next_check if poller else None}
+            "next_sheet_check": poller.next_check,
+            "sheet_check_minutes": poller.interval_minutes,
+            "run_token_required": request.app.state.settings.run_token_required}
+
+
+@router.put("/schedule", dependencies=[Depends(require_token)], tags=["pipeline"])
+def change_schedule(request: Request, schedule: Schedule) -> Schedule:
+    """Change how often the sheet is checked. It is kept after a restart, unless this copy has
+    SCHEDULER_ENABLED=false. Such a copy must not change the schedule of a deployment on the same database."""
+    state = request.app.state
+    if state.settings.scheduler_enabled:
+        state.repo.save_setting("schedule", schedule.model_dump())
+    state.poller.set_interval(schedule.interval_minutes)
+    return schedule
 
 
 @router.get("/companies", tags=["results"])

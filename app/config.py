@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     @property
+    def run_token_required(self) -> bool:
+        """Runs need the token unless the server only accepts connections from its own computer."""
+        return self.host not in ("127.0.0.1", "localhost", "::1")
+
+    @property
     def model_list(self) -> list[str]:
         return [m.strip() for m in self.gemini_models.split(",") if m.strip()]
 
